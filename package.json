@@ -115,7 +115,7 @@
     "@commitlint/cli": "^21.3.0",
     "@commitlint/config-conventional": "^21.3.0",
     "@eslint/js": "^10.0.1",
-    "@itsaorg/vishwakarma": "^0.3.0",
+    "@itsaorg/vishwakarma": "^0.3.1",
     "@types/node": "^26.6.12",
     "@vitest/coverage-v8": "^5.0.3",
     "eslint": "^10.17.0",
