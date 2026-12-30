@@ -1,0 +1,17 @@
+#!/usr/bin/env sh
+# ==============================================================
+# 💬 commit-msg
+# ---------------------------------------------------------------
+# Runs the commit-msg commands of .vishwakarma/vk.json. Commitlint
+# wants Conventional Commits: feat(storage): add page address type
+#
+# HOW TO RUN:
+#   git commit
+#   Skip it once: HUSKY=0 git commit
+#
+# ---------------------------------------------------------------
+# Copyright 2025-2026 © Astitv Singh <https://github.com/astitvsingh>.
+# Author: Astitv Singh <https://github.com/astitvsingh>
+# SPDX-License-Identifier: Apache-2.0
+# ==============================================================
+npx --no -- vk hook run commit-msg "$1"

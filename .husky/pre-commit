@@ -1,0 +1,17 @@
+#!/usr/bin/env sh
+# ==============================================================
+# 🔒 pre-commit
+# ---------------------------------------------------------------
+# Refuses a commit on main or develop, then runs the pre-commit
+# commands of .vishwakarma/vk.json.
+#
+# HOW TO RUN:
+#   git commit
+#   Skip it once: HUSKY=0 git commit
+#
+# ---------------------------------------------------------------
+# Copyright 2025-2026 © Astitv Singh <https://github.com/astitvsingh>.
+# Author: Astitv Singh <https://github.com/astitvsingh>
+# SPDX-License-Identifier: Apache-2.0
+# ==============================================================
+npx --no -- vk hook run pre-commit

@@ -1,0 +1,62 @@
+# =============================================================================
+# 🚀 release — publish to npm + GitHub Release on version tags
+# =============================================================================
+# 📌 Purpose: on `v*` tag push, `npm run check`, then `vk npm:release`
+#    (build task + npm publish with OIDC provenance), then
+#    `gh release create` with the changelog text and generated notes.
+# 🔐 Trusted Publishing binds to THIS filename (`release.yml`).
+# ▶️ Example trigger: `git push origin v0.1.0` after git-flow release finish.
+# =============================================================================
+
+# 🏷️ name: workflow display name
+name: release
+
+# 🔔 on: events that start this workflow
+on:
+  # 📤 push: run when refs are pushed
+  push:
+    # 🏷️ tags: only tags matching the glob
+    tags:
+      # ✅ "v*": e.g. v0.1.0
+      - "v*"
+
+# 🔐 permissions: token scopes for this workflow
+permissions:
+  # 📝 contents: write — create GitHub Releases
+  contents: write
+  # 🪪 id-token: write — npm Trusted Publishing (OIDC)
+  id-token: write
+
+# 🧩 jobs: named work units
+jobs:
+  # 🆔 release: single publish job
+  release:
+    # 🖥️ runs-on: GitHub-hosted runner image
+    runs-on: ubuntu-latest
+    # 📋 steps
+    steps:
+      # ⬇️ checkout: clone at the pushed tag
+      - uses: actions/checkout@v7
+      # 🧰 setup: Node from .nvmrc + npm clean-install
+      - uses: ./.github/actions/setup
+      # ✅ check: full CI gate
+      - id: check
+        run: npm run check
+      # 🚢 npm:release: build + publish (registry-aware dist-tag)
+      - id: publish
+        run: npm run vk -- npm:release --yes
+      # 📢 Create GitHub Release even when publish fails (after check passed)
+      - name: Create GitHub Release
+        if: ${{ always() && steps.check.outcome == 'success' }}
+        # 🔑 env: GH_TOKEN for gh CLI
+        env:
+          GH_TOKEN: ${{ github.token }}
+        # 🏷️ GITHUB_REF_NAME: tag name; tolerate existing release
+        run: |
+          if gh release view "${GITHUB_REF_NAME}" >/dev/null 2>&1; then
+            echo "GitHub Release ${GITHUB_REF_NAME} already exists — skipping create."
+          else
+            notes="${RUNNER_TEMP}/notes.md"
+            npm run -s vk -- changeset:notes "${GITHUB_REF_NAME}" > "${notes}" || : > "${notes}"
+            gh release create "${GITHUB_REF_NAME}" --notes-file "${notes}" --generate-notes --verify-tag
+          fi

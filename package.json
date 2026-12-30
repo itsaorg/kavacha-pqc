@@ -1,0 +1,98 @@
+{
+  "name": "@itsaorg/kavacha-pqc",
+  "description": "Misuse-resistant post-quantum cryptography for Cloudflare Workers, Node.js and browsers: ML-KEM, ML-DSA, SLH-DSA, SHA-3, AES-256-GCM and Argon2id.",
+  "version": "0.0.0",
+  "author": {
+    "name": "Astitv Singh <https://github.com/astitvsingh>",
+    "url": "https://github.com/itsaorg"
+  },
+  "keywords": [],
+  "license": "Apache-2.0",
+  "type": "module",
+  "sideEffects": false,
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/itsaorg/kavacha-pqc.git"
+  },
+  "bugs": "https://github.com/itsaorg/kavacha-pqc/issues",
+  "homepage": "https://github.com/itsaorg/kavacha-pqc#readme",
+  "engines": {
+    "node": ">=26.0.0 <27.0.0"
+  },
+  "files": [
+    "dist/",
+    "package.json",
+    "CHANGELOG.md",
+    "NOTICE",
+    "LICENSE",
+    "README.md"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "prepare": "husky && vk git:setup && node scripts/typedoc/apply-minimatch11-patch.mjs",
+    "setup": "npm clean-install && npm run check",
+    "vk": "vk",
+    "check": "vk check",
+    "format": "npm run format:check && npm run format:fix",
+    "format:fix": "npm run prettier:write && npm run eslint:fix",
+    "format:write": "npm run prettier:write && npm run eslint:fix && npm run layout:check",
+    "format:check": "npm run prettier:check && npm run eslint:lint && npm run layout:check",
+    "tsc:typecheck": "tsc --project tsconfig.json --noEmit --pretty",
+    "tsc:emit": "tsc --project tsconfig.json --pretty",
+    "tsc:build": "npm run clean:dist && npm run tsc:emit",
+    "prettier:check": "prettier --config configs/.prettierrc.json --ignore-path configs/prettierignore --check .",
+    "prettier:write": "prettier --config configs/.prettierrc.json --ignore-path configs/prettierignore --write .",
+    "eslint:lint": "eslint . --config configs/eslint.config.js",
+    "eslint:fix": "eslint . --config configs/eslint.config.js --fix",
+    "layout:check": "node scripts/layout/check.mjs",
+    "vitest": "vitest --config configs/vitest.config.ts",
+    "vitest:run": "vitest --config configs/vitest.config.ts --run",
+    "vitest:verbose": "vitest --config configs/vitest.config.ts --run --reporter=verbose",
+    "vitest:coverage": "vitest --config configs/vitest.config.ts --run --coverage",
+    "commitlint": "commitlint --config configs/commitlint.config.js",
+    "lint-staged": "lint-staged",
+    "clean:dist": "vk clean dist",
+    "clean:coverage": "vk clean coverage",
+    "clean:modules": "vk clean node_modules",
+    "clean:all": "vk clean dist coverage node_modules",
+    "typedoc:build": "node scripts/typedoc/build.mjs",
+    "cli:export": "node scripts/cli/export.mjs",
+    "prepublishOnly": "npm run tsc:build"
+  },
+  "devDependencies": {
+    "@changesets/cli": "^3.2.0",
+    "@commitlint/cli": "^21.3.0",
+    "@commitlint/config-conventional": "^21.3.0",
+    "@eslint/js": "^10.0.1",
+    "@itsaorg/vishwakarma": "^0.3.0",
+    "@types/node": "^26.6.12",
+    "@vitest/coverage-v8": "^5.0.3",
+    "eslint": "^10.17.0",
+    "eslint-config-prettier": "^10.2.0",
+    "eslint-plugin-prettier": "^5.5.7",
+    "husky": "^9.1.7",
+    "lint-staged": "^17.7.1",
+    "prettier": "^3.10.3",
+    "typedoc": "^0.28.20",
+    "typescript": "^5.9.3",
+    "typescript-eslint": "^8.79.0",
+    "vitest": "^5.0.3"
+  },
+  "overrides": {
+    "minimatch": "^11.0.1"
+  },
+  "lint-staged": {
+    "*.{ts,js,mjs,cjs,json,md,yml,yaml}": "prettier --config configs/.prettierrc.json --ignore-path configs/prettierignore --write",
+    "*.ts": "eslint --config configs/eslint.config.js --fix"
+  }
+}
