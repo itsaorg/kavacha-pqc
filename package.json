@@ -3,10 +3,23 @@
   "description": "Misuse-resistant post-quantum cryptography for Cloudflare Workers, Node.js and browsers: ML-KEM, ML-DSA, SLH-DSA, SHA-3, AES-256-GCM and Argon2id.",
   "version": "0.0.0",
   "author": {
-    "name": "Astitv Singh <https://github.com/astitvsingh>",
-    "url": "https://github.com/itsaorg"
+    "name": "Astitv Singh",
+    "url": "https://github.com/astitvsingh"
   },
-  "keywords": [],
+  "keywords": [
+    "post-quantum",
+    "pqc",
+    "cryptography",
+    "ml-kem",
+    "ml-dsa",
+    "slh-dsa",
+    "sha3",
+    "argon2id",
+    "fips-203",
+    "fips-204",
+    "fips-205",
+    "cloudflare-workers"
+  ],
   "license": "Apache-2.0",
   "type": "module",
   "sideEffects": false,
@@ -19,7 +32,7 @@
   "bugs": "https://github.com/itsaorg/kavacha-pqc/issues",
   "homepage": "https://github.com/itsaorg/kavacha-pqc#readme",
   "engines": {
-    "node": ">=26.0.0 <27.0.0"
+    "node": ">=22.0.0"
   },
   "files": [
     "dist/",
@@ -36,6 +49,34 @@
     ".": {
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
+    },
+    "./encoding": {
+      "types": "./dist/encoding.d.ts",
+      "default": "./dist/encoding.js"
+    },
+    "./kem": {
+      "types": "./dist/kem.d.ts",
+      "default": "./dist/kem.js"
+    },
+    "./dsa": {
+      "types": "./dist/dsa.d.ts",
+      "default": "./dist/dsa.js"
+    },
+    "./slh": {
+      "types": "./dist/slh.d.ts",
+      "default": "./dist/slh.js"
+    },
+    "./sym": {
+      "types": "./dist/sym.d.ts",
+      "default": "./dist/sym.js"
+    },
+    "./hash": {
+      "types": "./dist/hash.d.ts",
+      "default": "./dist/hash.js"
+    },
+    "./token": {
+      "types": "./dist/token.d.ts",
+      "default": "./dist/token.js"
     }
   },
   "scripts": {
@@ -47,7 +88,7 @@
     "format:fix": "npm run prettier:write && npm run eslint:fix",
     "format:write": "npm run prettier:write && npm run eslint:fix && npm run layout:check",
     "format:check": "npm run prettier:check && npm run eslint:lint && npm run layout:check",
-    "tsc:typecheck": "tsc --project tsconfig.json --noEmit --pretty",
+    "tsc:typecheck": "tsc --project tsconfig.json --noEmit --pretty && tsc --project tests/tsconfig.json --pretty",
     "tsc:emit": "tsc --project tsconfig.json --pretty",
     "tsc:build": "npm run clean:dist && npm run tsc:emit",
     "prettier:check": "prettier --config configs/.prettierrc.json --ignore-path configs/prettierignore --check .",
@@ -94,5 +135,9 @@
   "lint-staged": {
     "*.{ts,js,mjs,cjs,json,md,yml,yaml}": "prettier --config configs/.prettierrc.json --ignore-path configs/prettierignore --write",
     "*.ts": "eslint --config configs/eslint.config.js --fix"
+  },
+  "dependencies": {
+    "@noble/hashes": "^2.5.1",
+    "@noble/post-quantum": "^0.8.2"
   }
 }

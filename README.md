@@ -1,166 +1,172 @@
-# @itsaorg/ts-blueprint
+# @itsaorg/kavacha-pqc
 
-[![CI](https://github.com/itsaorg/ts-blueprint/actions/workflows/ci.yml/badge.svg)](https://github.com/itsaorg/ts-blueprint/actions/workflows/ci.yml)
-[![npm](https://img.shields.io/npm/v/@itsaorg/ts-blueprint.svg)](https://www.npmjs.com/package/@itsaorg/ts-blueprint)
-[![License](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](LICENSE)
-[![Node](https://img.shields.io/badge/node-26-brightgreen.svg)](https://nodejs.org/)
-[![Docs](https://img.shields.io/badge/docs-GitHub%20Pages-0A66C2.svg)](https://itsaorg.github.io/ts-blueprint/)
+Post-quantum cryptography for Cloudflare Workers, Node.js 22+ and browsers, in pure TypeScript. It encrypts, signs, issues tokens and hashes passwords with functions that are hard to use wrongly.
 
-A TypeScript library template with everything a new package needs on day one: strict TypeScript on Node.js 26, ESLint, Prettier, Vitest, TypeDoc, Husky hooks, Changesets, Git Flow with [`vk`](https://github.com/itsaorg/vishwakarma), CI, and an npm release workflow with provenance. One command scaffolds a new project from it.
+- **Standards only:** ML-KEM (FIPS 203), ML-DSA (FIPS 204), SLH-DSA (FIPS 205), SHA-3 (FIPS 202) and AES-256-GCM. No RSA, ECDSA, EdDSA or ECDH. Passwords use Argon2id (RFC 9106), because NIST has no memory-hard password hash.
+- **No native code:** it builds on [`@noble/post-quantum`](https://github.com/paulmillr/noble-post-quantum), [`@noble/hashes`](https://github.com/paulmillr/noble-hashes) and WebCrypto.
+- **Versioned output:** every envelope, signature and token starts with `kv1.<algorithm>`. Unknown or swapped headers are refused before any cryptography runs.
+
+> [!WARNING]
+> Nobody has audited this package, and `@noble/post-quantum` has had no independent audit either, only one by its own author. `@noble/hashes` was audited by Cure53 in 2022, at version 1.0.0. This is not a FIPS-validated module. Read [the limits](#-limits) before you protect real data with it.
 
 ## 🗂️ Table Of Contents
 
-- [@itsaorg/ts-blueprint](#itsaorgts-blueprint)
-  - [🗂️ Table Of Contents](#️-table-of-contents)
-  - [📋 Requirements](#-requirements)
-  - [🚀 Quick start](#-quick-start)
-  - [🧰 Init CLI options](#-init-cli-options)
-  - [🏗️ Or use it as a GitHub template](#️-or-use-it-as-a-github-template)
-  - [📦 What you get](#-what-you-get)
-  - [⌨️ Everyday commands](#️-everyday-commands)
-  - [🚢 Publishing your package](#-publishing-your-package)
-  - [⚙️ GitHub settings for your new repo](#️-github-settings-for-your-new-repo)
-  - [🙋 Help](#-help)
-  - [🤝 Contributing](#-contributing)
-  - [📄 License](#-license)
+- [🚀 Install](#-install)
+- [🧭 Which function do I need](#-which-function-do-i-need)
+- [🔒 Encrypt database fields](#-encrypt-database-fields)
+- [🎫 Issue and verify tokens](#-issue-and-verify-tokens)
+- [🏛️ Sign invoices and records](#️-sign-invoices-and-records)
+- [🔑 Passwords and one-time codes](#-passwords-and-one-time-codes)
+- [🚨 Errors](#-errors)
+- [📏 Sizes and speed](#-sizes-and-speed)
+- [🧱 Limits](#-limits)
+- [🤝 Contributing](#-contributing)
+- [📄 License](#-license)
 
-## 📋 Requirements
-
-- Node.js 26 (`.nvmrc` pins the major)
-- npm, which ships with Node.js
-- Git
-
-`vk` comes with the project, so there is nothing else to install.
-
-## 🚀 Quick start
+## 🚀 Install
 
 ```bash
-npx @itsaorg/ts-blueprint init my-lib
+npm install @itsaorg/kavacha-pqc
 ```
 
-The CLI asks for the folder, the npm package name, a description, the author and the GitHub `owner/repo`. Press Enter to accept each default. Then it:
+Import from the root, or from one module: `/kem`, `/dsa`, `/slh`, `/sym`, `/token`, `/hash` or `/encoding`. In browsers, WebCrypto needs HTTPS or localhost.
 
-```mermaid
-flowchart LR
-    Q["❓ Questions"] --> F["⬇️ Template at its version tag"]
-    F --> S["🏗️ Copy the files"]
-    S --> P["📦 package.json gets your identity"]
-    P --> G["🌱 git repo with main + develop"]
-    G --> I["📥 npm run setup"]
+## 🧭 Which function do I need
+
+| I want to                              | Function                               | Algorithm                               |
+| -------------------------------------- | -------------------------------------- | --------------------------------------- |
+| Encrypt so that one key owner can read | `seal`, `unseal`                       | ML-KEM-768 or ML-KEM-1024 + AES-256-GCM |
+| Encrypt with a key both sides have     | `encryptSymmetric`, `decryptSymmetric` | AES-256-GCM                             |
+| Agree on a session key (WebRTC)        | `encapsulateSecret`, `deriveKey`       | ML-KEM, HKDF-SHA3-512                   |
+| Sign messages and webhooks             | `signBytes`, `verifyBytes`             | ML-DSA-65 or ML-DSA-87                  |
+| Log services or users in               | `signToken`, `verifyToken`             | ML-DSA-65 or ML-DSA-87                  |
+| Sign records for many years            | `signArchive`, `verifyArchive`         | SLH-DSA-SHAKE-128f or 256f              |
+| Store passwords                        | `hashPassword`, `verifyPassword`       | Argon2id                                |
+| Fingerprint data, chain an audit log   | `hashQuantumSafe`, `hmacSha3_512`      | SHA3-512                                |
+
+You choose the variant when you create the key pair. After that the key decides, so you can't label a signature with the wrong algorithm.
+
+## 🔒 Encrypt database fields
+
+`aad` ties a value to its place. A value that somebody copies to another row no longer opens.
+
+```ts
+import { generateKemKeyPair, seal, unsealUtf8 } from "@itsaorg/kavacha-pqc";
+
+const { publicKeyB64, secretKeyB64 } = generateKemKeyPair(); // once; keep the secret key in a vault
+
+const stored = await seal(publicKeyB64, "ABCDE1234F", { aad: "users:42:pan" });
+const pan = await unsealUtf8(secretKeyB64, stored, "users:42:pan");
 ```
 
-When it finishes:
+A service that only writes needs just the public key. `seal` hides the data but does not say who sealed it.
 
-```bash
-cd my-lib
-npm run check
+## 🎫 Issue and verify tokens
+
+```ts
+import { generateDsaKeyPair, signToken, verifyToken } from "@itsaorg/kavacha-pqc";
+
+const { publicKeyB64, secretKeyB64 } = generateDsaKeyPair();
+
+const token = signToken(
+  secretKeyB64,
+  { role: "admin" },
+  { issuer: "auth", audience: "billing", subject: "user-42", expiresInSeconds: 300 },
+);
+
+const claims = verifyToken<{ role: string }>(publicKeyB64, token, {
+  issuer: "auth",
+  audience: "billing",
+  clockToleranceSeconds: 5,
+});
+console.log(claims.sub, claims.role); // user-42 admin
 ```
 
-`npm run check` runs the same gate as CI: typecheck, format, lint, layout, tests and build. Write your code under `src/` and your tests under `tests/`.
+`verifyToken` throws on every bad token. Anybody can read the claims, so put no secrets in them. A token has at least 4.6 KB: it does not fit in a cookie, and some proxies need a higher header limit.
 
-## 🧰 Init CLI options
+## 🏛️ Sign invoices and records
 
-| Option                                                            | What it does                                                                                          |
-| ----------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
-| `-y`, `--yes`                                                     | Takes every default and asks nothing                                                                  |
-| `--name <n>`, `--description <d>`, `--author <a>`, `--repo <o/r>` | Gives the answers up front                                                                            |
-| `--dry-run`                                                       | Shows what would change and writes nothing                                                            |
-| `--force`                                                         | Replaces files that differ from the template                                                          |
-| `--no-git`                                                        | Does not create the git repo                                                                          |
-| `--no-install`                                                    | Does not run `npm run setup`                                                                          |
-| `--ref <ref>`                                                     | Copies another template tag or branch (default: the CLI's own version)                                |
-| `--<option> <choice>`                                             | Answers a question a template adds, such as `--mode server` in nextjs-blueprint (`--help` lists them) |
-| `-h`, `--help` / `-v`, `--version`                                | Shows help or the version                                                                             |
+```ts
+import { generateSlhKeyPair, signArchive, verifyArchive } from "@itsaorg/kavacha-pqc";
 
-It is safe to run again in the same folder: files that already match are skipped, and files you changed are kept unless you pass `--force`. The new project gets the template files only, not the template's git history, pending changesets, docs site or the CLI itself.
+const { publicKeyB64, secretKeyB64 } = generateSlhKeyPair();
 
-## 🏗️ Or use it as a GitHub template
+const invoice = JSON.stringify({ number: "GST-2026-001", total: "11800.00" });
+const signature = signArchive(secretKeyB64, invoice);
 
-1. Open [itsaorg/ts-blueprint](https://github.com/itsaorg/ts-blueprint) and click **Use this template** → **Create a new repository**.
-2. Tick **Include all branches**, so `develop` comes along.
-3. Clone your new repository and install:
-
-```bash
-git clone <your-repo-url>
-cd <your-repo>
-npm run setup
+if (!verifyArchive(publicKeyB64, invoice, signature)) {
+  throw new Error("The invoice was changed");
+}
 ```
 
-4. Replace the blueprint identity before you publish:
+Store the exact bytes that you signed. JSON written again with another key order is another document. The signature holds no time: put the date in the record. Ask a lawyer whether your law accepts these signatures.
 
-| File                   | What to change                                                                               |
-| ---------------------- | -------------------------------------------------------------------------------------------- |
-| `package.json`         | `name`, `description`, `keywords`, `repository.url`, `bugs`, `homepage`, `author`, `funding` |
-| `package-lock.json`    | Refresh with `npm install` after renaming `package.json`                                     |
-| `NOTICE`               | Package name and one-line description                                                        |
-| `CHANGELOG.md`         | Clear it for your first release                                                              |
-| `.github/CITATION.cff` | Title, authors, `repository-code`, `url`                                                     |
-| `.github/FUNDING.yml`  | Your sponsors handle                                                                         |
-| `.github/CODEOWNERS`   | Your owners or team                                                                          |
-| `.github/SUPPORT.md`   | Links to your repository                                                                     |
-| `configs/typedoc.json` | `"name"`                                                                                     |
+## 🔑 Passwords and one-time codes
 
-The init CLI does most of this for you, so it is the shorter path.
+```ts
+import {
+  generateOtp,
+  hashOtp,
+  hashPassword,
+  verifyOtp,
+  verifyPassword,
+} from "@itsaorg/kavacha-pqc";
 
-## 📦 What you get
+const pepper = "replace-with-32-or-more-random-characters"; // from a secret store, not the database
 
-```text
-src/                Your library code (the package entry is dist/)
-tests/              Unit and consumer tests (Vitest)
-configs/            ESLint, Prettier, Vitest, TypeDoc and tsconfig pieces
-.vishwakarma/       vk.json, the config of vk
-scripts/            The few scripts of this template that vk does not have
-.github/            CI and release workflows, issue forms, PR template, labels
-.husky/             Git hooks: guard main and develop, format, lint and run the full gate
-.changeset/         Changesets for versioning
-docs/               TypeDoc site for GitHub Pages
+const passwordHash = await hashPassword("correct horse battery", pepper);
+const passwordOk = await verifyPassword("correct horse battery", passwordHash, pepper);
+
+const otp = generateOtp(); // send this to the user
+const otpHash = hashOtp(otp, "login:user-42", pepper); // store this
+const otpOk = verifyOtp(otp, otpHash, "login:user-42", pepper);
 ```
 
-## ⌨️ Everyday commands
+Your code must expire a one-time code, delete it after use and limit the tries.
 
-| Command                            | What it does                                                 |
-| ---------------------------------- | ------------------------------------------------------------ |
-| `npm run setup`                    | Installs, then runs `check`                                  |
-| `npm run check`                    | The full gate: typecheck, format, lint, layout, tests, build |
-| `npm run vitest:run`               | Runs the tests                                               |
-| `npm run prettier:write`           | Formats the code                                             |
-| `npm run typedoc:build`            | Rebuilds the API docs in `docs/`                             |
-| `vk gf:feature:start 12-add-login` | Starts a feature branch for issue 12                         |
-| `vk changeset:add`                 | Records a change for the next version                        |
-| `vk gf:feature:publish`            | Pushes the branch and opens the pull request                 |
-| `vk gf:feature:finish`             | Cleans up after the merge                                    |
-| `vk doctor`                        | Checks the machine, with a fix for each problem              |
+## 🚨 Errors
 
-Every tool comes with the project, so you never need a global TypeScript, ESLint or Vitest. For a plain `vk`, install it once with `npm install --global @itsaorg/vishwakarma`: it hands over to the version your project pins. Without that, run `npm run vk -- <command>`. Your project's `.github/CONTRIBUTING.md` lists every command and the full branch and release flow.
+Every failure is a `KavachaPqcError` with a `code`. Messages never hold keys or data.
 
-## 🚢 Publishing your package
+| Code                    | Meaning                                                           |
+| ----------------------- | ----------------------------------------------------------------- |
+| `INVALID_ENVELOPE`      | Not a `kv1` value, or damaged beyond reading                      |
+| `UNSUPPORTED_ALGORITHM` | The header names an algorithm that is not allowed here            |
+| `INVALID_KEY_LENGTH`    | The key belongs to another variant, or a secret is too short      |
+| `DECRYPTION_FAILED`     | Wrong key, wrong `aad` or changed data; it does not say which one |
+| `SIGNATURE_INVALID`     | The token signature does not match                                |
+| `TOKEN_EXPIRED`         | The token is past `exp`                                           |
+| `TOKEN_CLAIMS_INVALID`  | Wrong issuer or audience, or missing or reserved claims           |
+| `INVALID_ARGUMENT`      | Any other bad input, such as text that is not base64url           |
 
-1. Reserve the npm name once from your machine: `vk npm:publish:local`. It publishes a `0.0.0` placeholder.
-2. Link npm Trusted Publishing to your repo's release workflow: `vk npm:trust`.
-3. Release through Git Flow: `vk gf:release:start <version>`, `vk changeset:version`, `vk git:commit`, `vk gf:release:publish`, and `vk gf:release:finish` after the merge. On `main`, `vk git:tag:version --push` pushes the `v*` tag, which publishes to npm with provenance and creates the GitHub Release. `vk gf:release:backmerge` brings `main` back into `develop`.
-4. Mark the placeholder as deprecated: `vk npm:deprecate:reservation`.
+`verifyBytes`, `verifyArchive`, `verifyPassword` and `verifyOtp` return `false` for a mismatch, and throw only when the input can't be valid at all.
 
-## ⚙️ GitHub settings for your new repo
+## 📏 Sizes and speed
 
-These live in GitHub, not in git:
+Text sizes in base64url. Times are from one Windows laptop with Node.js 26, so take them as a rough guide.
 
-- [ ] Protect `main` and `develop` with `vk gh:org:ruleset`, and require the `ci` check
-- [ ] Turn on GitHub Pages from `/docs` on `main`, if you want the API docs online
-- [ ] Set the description, topics and homepage
-- [ ] Turn on Discussions, if you want the discussion forms
-- [ ] Sync the labels: `vk gh:label:sync`
+| Function                     | Output         | Time   |
+| ---------------------------- | -------------- | ------ |
+| `signToken`, ML-DSA-65       | 4.6 KB or more | few ms |
+| `signToken`, ML-DSA-87       | 6.4 KB or more | few ms |
+| `signArchive`, SHAKE-128f    | 23 KB          | 0.1 s  |
+| `signArchive`, SHAKE-256f    | 66 KB          | 0.3 s  |
+| `hashPassword`, default cost | 0.1 KB         | 0.1 s  |
 
-## 🙋 Help
+**Cloudflare Workers:** `hashPassword`, `verifyPassword` and `signArchive` need far more than the 10 ms of CPU time that the Free plan allows. Use them on the Paid plan.
 
-- [How-to guides](.github/HOW-TO.md)
-- [Support](.github/SUPPORT.md)
-- [Security policy](.github/SECURITY.md)
-- [API docs](https://itsaorg.github.io/ts-blueprint/)
+## 🧱 Limits
+
+- **Timing:** JavaScript can't promise constant time. If attackers can run code on the same machine, use a native, reviewed library.
+- **Memory:** the package overwrites its secret buffers after use. Base64url keys, passwords and other strings can't be wiped, and the runtime may keep copies.
+- **No hybrid mode:** `seal` relies on ML-KEM alone, without a classical algorithm next to it. Some agencies advise a hybrid during the transition.
+- **`SLH-DSA-SHAKE-128f` is NIST category 1.** Choose `SLH-DSA-SHAKE-256f` where a rule asks for category 5.
+- **Installed code:** `@noble/post-quantum` brings `@noble/curves` along, which holds classical algorithms. This package never imports it, and bundlers leave it out.
 
 ## 🤝 Contributing
 
-See [CONTRIBUTING](.github/CONTRIBUTING.md).
+See [CONTRIBUTING](https://github.com/itsaorg/kavacha-pqc/blob/main/.github/CONTRIBUTING.md). Report vulnerabilities in private, as [SECURITY](https://github.com/itsaorg/kavacha-pqc/blob/main/.github/SECURITY.md) describes.
 
 ## 📄 License
 
-[Apache-2.0](LICENSE). Please follow the [Code of Conduct](.github/CODE_OF_CONDUCT.md) and cite it with [CITATION.cff](.github/CITATION.cff).
+[Apache-2.0](LICENSE)
