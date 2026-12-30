@@ -20,7 +20,8 @@ const root = fileURLToPath(new URL("..", import.meta.url));
 export default defineConfig({
   root,
   test: {
-    pool: "vmForks",
+    // Not vmForks: Argon2 runs about 20 times slower inside a vm context.
+    pool: "forks",
     include: [
       "tests/unit/**/*.test.ts",
       "tests/integration/**/*.test.ts",

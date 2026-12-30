@@ -34,6 +34,25 @@ export default tseslint.config(
     },
   },
   {
+    // The rules of this package: no Node.js APIs, no classical public-key crypto, no weak hashes.
+    files: ["src/**/*.ts"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          patterns: [
+            {
+              regex:
+                "^(?!\\.{1,2}/|@noble/hashes/(argon2|hkdf|hmac|sha3|utils)\\.js$|@noble/post-quantum/(ml-kem|ml-dsa|slh-dsa)\\.js$)",
+              message: "Only the approved post-quantum and SHA-3 modules are allowed in src/.",
+            },
+          ],
+        },
+      ],
+      "no-restricted-globals": ["error", "Buffer", "process", "require", "global"],
+    },
+  },
+  {
     files: ["**/*.js", "**/*.mjs"],
     extends: [tseslint.configs.disableTypeChecked],
     languageOptions: {
